@@ -98,6 +98,12 @@
       <div id="cryptoFgiNow" class="value">—</div>
       <div id="cryptoFgiRating" class="fg-badge">—</div>
       <div id="cryptoFgiDetails" class="label"></div>
+      <div class="fgi-bar"><div id="cryptoFgiFill" class="fgi-fill" style="width:0%"></div></div>
+    </div>
+    <div class="card" id="card-vix">
+      <div class="label">VIX index (S&amp;P 500 volatilitás)</div>
+      <div id="vixNow" class="value">—</div>
+      <div id="vixTime" class="label"></div>
     </div>
   </section>
 
@@ -274,6 +280,19 @@
     return safeFetch('https://api.alternative.me/fng/?limit=5&format=json');
   }
 
+  // VIX index (FRED CSV – kulcs nélküli, de böngészőből CORS-érzékeny)
+  async function fetchVix(){
+    const res = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS');
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    const lines = text.trim().split('\n').filter(l => l && !l.endsWith(',.'));
+    const last = lines[lines.length - 1];
+    const [date, val] = last.split(',');
+    const value = parseFloat(val);
+    if(isNaN(value)) throw new Error('Érvénytelen VIX adat');
+    return { value, date };
+  }
+
   // MNB alapkamat a kamatai.hu nyitott CORS API-járól
   async function fetchMnbRate() {
     const ma = new Date().toISOString().split('T')[0];
@@ -366,13 +385,14 @@
     $('ecbRateNow').textContent = '…';
     $('fedRateNow').textContent = '…';
 
-    const [usdNow, eurNow, usdSeries, eurSeries, fgi, cryptoFgi, mnbRate, ecbRate, fedRate] = await Promise.allSettled([
+    const [usdNow, eurNow, usdSeries, eurSeries, fgi, cryptoFgi, vix, mnbRate, ecbRate, fedRate] = await Promise.allSettled([
       fetchFxLatest('USD','HUF'),
       fetchFxLatest('EUR','HUF'),
       fetchFxSeries('USD','HUF'),
       fetchFxSeries('EUR','HUF'),
       fetchFearGreed(),
       fetchCryptoFearGreed(),
+      fetchVix(),
       fetchMnbRate(),
       fetchEcbRate(),
       fetchFedRate()
@@ -443,18 +463,34 @@
       clearCardError('card-crypto-fgi');
       const latest = cryptoFgi.value.data[0];
       const prev = cryptoFgi.value.data[1];
+      const score = Math.max(0, Math.min(100, Number(latest.value)));
       $('cryptoFgiNow').textContent = latest.value;
       $('cryptoFgiRating').textContent = latest.value_classification;
       $('cryptoFgiDetails').textContent = prev
         ? `Előző: ${prev.value} (${new Date(Number(latest.timestamp)*1000).toISOString().slice(0,10)})`
         : new Date(Number(latest.timestamp)*1000).toISOString().slice(0,10);
+      $('cryptoFgiFill').style.width = `${score}%`;
       results.push('<span class="ok">✓ Crypto FGI</span>');
     } else {
       setCardError('card-crypto-fgi', 'Nem elérhető');
       $('cryptoFgiNow').textContent = '—';
       $('cryptoFgiRating').textContent = '—';
+      $('cryptoFgiFill').style.width = '0%';
       const reason = cryptoFgi.status === 'rejected' ? cryptoFgi.reason : 'Üres adat';
       results.push('<span class="warn">⚠ Crypto FGI: '+reason+'</span>');
+    }
+
+    // VIX
+    if(vix.status==='fulfilled'){
+      clearCardError('card-vix');
+      $('vixNow').textContent = fmt(vix.value.value);
+      $('vixTime').textContent = `FRED (${vix.value.date})`;
+      results.push('<span class="ok">✓ VIX</span>');
+    } else {
+      setCardError('card-vix', 'Nem elérhető');
+      $('vixNow').textContent = '—';
+      $('vixTime').textContent = '';
+      results.push('<span class="warn">⚠ VIX: '+vix.reason+'</span>');
     }
 
     // MNB kamat (KamatAI)
