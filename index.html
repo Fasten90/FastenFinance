@@ -19,9 +19,13 @@
        'kamatai.hu' API használata `start` és `zar` paraméterekkel.
 - FRED / St. Louis Fed: A CSV lekéréseket a Cloudflare és a CORS korlátozások 
        miatt böngészőből közvetlenül (és nyilvános proxykon, pl. corsproxy.io, 
-       allorigins keresztül is) 403 / 500 hibával blokkolja a szerver.
+       allorigins keresztül is) 403 / 500 hibával blokkolja a szerver. (VIXCLS
+       CSV/JSON is szerveroldali cron/proxy nélkül bizonytalan.)
 - Világbank (World Bank): Az indikátorok vagy üresek voltak, vagy éves 
        frekvenciájúak, így nem adtak vissza napi, pontos adatot.
+- VIX / VSTOXX (CBOE, STOXX, Stooq): A CBOE Cloudflare 403 mögött van, a
+       STOXX 403-at ad, a Stooq `v2tx` szimbóluma nem létezik; frontend-only
+       módban nem építünk rájuk.
   ================================================================================
 -->
 <!DOCTYPE html>
@@ -82,6 +86,12 @@
       <div id="fgiDetails" class="label"></div>
       <div class="fgi-bar"><div id="fgiFill" class="fgi-fill" style="width:0%"></div></div>
     </div>
+    <div class="card" id="card-crypto-fgi">
+      <div class="label">Crypto Fear &amp; Greed Index</div>
+      <div id="cryptoFgiNow" class="value">—</div>
+      <div id="cryptoFgiRating" class="fg-badge">—</div>
+      <div id="cryptoFgiDetails" class="label"></div>
+    </div>
     <div class="card" id="card-mnb">
       <div class="label">MNB alapkamat (HUF)</div>
       <div id="mnbRateNow" class="value">—</div>
@@ -130,6 +140,7 @@
       <h2>Források és mutatók</h2>
       <a href="https://www.frankfurter.dev/">Frankfurter API</a>
       <a href="https://edition.cnn.com/markets/fear-and-greed">CNN Fear &amp; Greed Index</a>
+      <a href="https://alternative.me/crypto/fear-and-greed-index/">Crypto Fear &amp; Greed Index</a>
       <a href="https://www.currentmarketvaluation.com/models/buffett-indicator.php">Buffett Indicator (CMV)</a>
       <a href="https://buffettindicator.net/">Buffett Indicator</a>
     </section>
@@ -236,6 +247,11 @@
     return safeFetch(`https://production.dataviz.cnn.io/index/fearandgreed/graphdata/${today}`);
   }
 
+  // Crypto Fear & Greed (alternative.me, CORS-barát)
+  async function fetchCryptoFearGreed(){
+    return safeFetch('https://api.alternative.me/fng/?limit=5&format=json');
+  }
+
   // MNB alapkamat a kamatai.hu nyitott CORS API-járól
   async function fetchMnbRate() {
     const ma = new Date().toISOString().split('T')[0];
@@ -328,12 +344,13 @@
     $('ecbRateNow').textContent = '…';
     $('fedRateNow').textContent = '…';
 
-    const [usdNow, eurNow, usdSeries, eurSeries, fgi, mnbRate, ecbRate, fedRate] = await Promise.allSettled([
+    const [usdNow, eurNow, usdSeries, eurSeries, fgi, cryptoFgi, mnbRate, ecbRate, fedRate] = await Promise.allSettled([
       fetchFxLatest('USD','HUF'),
       fetchFxLatest('EUR','HUF'),
       fetchFxSeries('USD','HUF'),
       fetchFxSeries('EUR','HUF'),
       fetchFearGreed(),
+      fetchCryptoFearGreed(),
       fetchMnbRate(),
       fetchEcbRate(),
       fetchFedRate()
@@ -399,6 +416,25 @@
       results.push('<span class="warn">⚠ FGI: '+fgi.reason+'</span>');
     }
 
+    // Crypto FGI
+    if(cryptoFgi.status==='fulfilled' && Array.isArray(cryptoFgi.value.data) && cryptoFgi.value.data.length){
+      clearCardError('card-crypto-fgi');
+      const latest = cryptoFgi.value.data[0];
+      const prev = cryptoFgi.value.data[1];
+      $('cryptoFgiNow').textContent = latest.value;
+      $('cryptoFgiRating').textContent = latest.value_classification;
+      $('cryptoFgiDetails').textContent = prev
+        ? `Előző: ${prev.value} (${new Date(Number(latest.timestamp)*1000).toISOString().slice(0,10)})`
+        : new Date(Number(latest.timestamp)*1000).toISOString().slice(0,10);
+      results.push('<span class="ok">✓ Crypto FGI</span>');
+    } else {
+      setCardError('card-crypto-fgi', 'Nem elérhető');
+      $('cryptoFgiNow').textContent = '—';
+      $('cryptoFgiRating').textContent = '—';
+      const reason = cryptoFgi.status === 'rejected' ? cryptoFgi.reason : 'Üres adat';
+      results.push('<span class="warn">⚠ Crypto FGI: '+reason+'</span>');
+    }
+
     // MNB kamat (KamatAI)
     if(mnbRate.status==='fulfilled'){
       clearCardError('card-mnb');
@@ -453,4 +489,3 @@
 </script>
 </body>
 </html>
-
