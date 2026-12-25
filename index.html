@@ -39,7 +39,10 @@
     body{margin:0;background:#0f172a;color:#e5e7eb;font:16px system-ui;padding:24px}
     h1{font-size:22px;margin:0 0 16px}
     button{padding:8px 14px;border-radius:8px;border:1px solid #334155;background:#1f2937;color:#e5e7eb;cursor:pointer}
+    .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+    .clock{font-size:14px;color:#e5e7eb;background:#111827;padding:7px 12px;border-radius:8px;border:1px solid #1f2937}
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+    .grid-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}
     .card{background:#111827;border-radius:12px;padding:16px;position:relative}
     .label{color:#9ca3af;font-size:13px}
     .value{font-weight:700;font-size:22px;margin-bottom:4px}
@@ -58,17 +61,21 @@
       font-size:11px;padding:2px 8px;border-radius:6px;
     }
     #statusBar{
-      margin:12px 0 4px;font-size:13px;min-height:20px;color:#9ca3af;
+      margin:0;font-size:13px;min-height:20px;color:#9ca3af;
     }
     .ok{color:#4ade80} .warn{color:#facc15} .err{color:#f87171}
   </style>
 </head>
 <body>
   <h1>Árfolyamok + CNN Fear &amp; Greed Index</h1>
-  <button id="refreshBtn">Frissítés</button>
-  <div id="statusBar"></div>
+  <div class="toolbar">
+    <button id="refreshBtn">Frissítés</button>
+    <div id="liveClock" class="clock">—</div>
+    <div id="statusBar"></div>
+  </div>
 
-  <section class="grid" style="margin-top:16px">
+  <!-- 1. sor: valuták és indexek -->
+  <section class="grid-row">
     <div class="card" id="card-usd">
       <div class="label">USD → HUF</div>
       <div id="usdHufNow" class="value">—</div>
@@ -92,6 +99,10 @@
       <div id="cryptoFgiRating" class="fg-badge">—</div>
       <div id="cryptoFgiDetails" class="label"></div>
     </div>
+  </section>
+
+  <!-- 2. sor: kamatok -->
+  <section class="grid-row">
     <div class="card" id="card-mnb">
       <div class="label">MNB alapkamat (HUF)</div>
       <div id="mnbRateNow" class="value">—</div>
@@ -107,6 +118,10 @@
       <div id="fedRateNow" class="value">—</div>
       <div id="fedRateTime" class="label"></div>
     </div>
+  </section>
+
+  <!-- 3. sor: tőzsde nyitások -->
+  <section class="grid-row">
     <div class="card">
       <div class="label">EU tőzsde (Xetra)</div>
       <div id="euMarket" class="value">—</div>
@@ -213,6 +228,13 @@
   const FX_BASE = 'https://api.frankfurter.dev/v1';
 
   let charts = { usdHufChart:null, eurHufChart:null };
+
+  function updateClock() {
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('hu-HU', {year:'numeric',month:'2-digit',day:'2-digit'});
+    const timeStr = now.toLocaleTimeString('hu-HU', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    $('liveClock').textContent = `Most: ${dateStr} ${timeStr}`;
+  }
 
   function setCardError(cardId, msg) {
     const card = $(cardId);
@@ -485,6 +507,8 @@
   }
 
   $('refreshBtn').addEventListener('click', refreshAll);
+  updateClock();
+  setInterval(updateClock, 1000);
   refreshAll();
 </script>
 </body>
